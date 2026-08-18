@@ -8,6 +8,7 @@ __pycache__/
 logs/
 run/
 *.log
+run_monitor_local.sh
 
 # Local editor/OS
 .vscode/
