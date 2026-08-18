@@ -1,0 +1,109 @@
+# pv_alarm monitor -- example / template configuration.
+#
+# Copy this to config.toml and edit. Relative paths (heartbeat file, logs) are
+# resolved against the directory that CONTAINS this file.
+#
+# MULTI-PV MODEL
+# --------------
+# The monitor watches one or more PVs in a single process. The global [alarm]
+# and [email] sections below are DEFAULTS. Each [[pv]] block may OVERRIDE a
+# subset of those keys; anything it does not set is inherited from the global
+# default.
+#
+# Overridable per-PV keys (may appear inside a [[pv]] block):
+#     min_severity, renotify_interval_s, disconnect_grace_s, flap_suppress_s,
+#     send_clear_email, alert_on_invalid, alert_on_disconnect,
+#     connect_grace_s, alert_on_never_connect,
+#     recipients, subject_prefix, from_addr
+#
+# Global-only keys (NOT overridable; only valid in the global sections):
+#     smtp_method, smtp_host, smtp_port, and everything in [ca]/[heartbeat].
+# Putting a global-only key (or a typo) inside a [[pv]] block is a hard error
+# that names the PV and the offending key.
+#
+# recipients override = FULL REPLACE (the per-PV list replaces the global one;
+# it is NOT appended to it).
+#
+# BACKWARD COMPATIBILITY: a single `[pv]` table (instead of `[[pv]]`) is still
+# accepted and behaves exactly like one [[pv]] block that inherits everything.
+
+[ca]
+# EPICS Channel Access address settings. These MUST match run_monitor.sh (which
+# exports them before Python starts, because cron/systemd do not inherit your
+# interactive shell). Within the process, these config values are authoritative
+# and are exported to the environment before pyepics loads.
+addr_list = "10.54.121.5 10.54.121.40 10.54.121.47 10.54.121.48 10.54.121.56"
+auto_addr_list = "YES"
+
+[alarm]
+# ---- global alarm DEFAULTS (each [[pv]] may override any of these) ----
+
+# Minimum EPICS severity that triggers an alert: "MINOR" or "MAJOR".
+# MINOR => alert on MINOR, MAJOR, and INVALID (INVALID gated by alert_on_invalid).
+min_severity = "MINOR"
+
+# Seconds between "still in alarm" reminder emails while an alarm persists.
+renotify_interval_s = 3600
+
+# Seconds a CA disconnect must persist before a "disconnected / IOC down?" email
+# is sent. A reconnect within this grace period cancels the alert.
+disconnect_grace_s = 45
+
+# After a CLEAR, a re-alarm within this many seconds is treated as "flapping":
+# a single flapping notice is sent instead of a fresh ALARM every cycle.
+flap_suppress_s = 300
+
+# Send a "returned to normal" email when an alarm clears.
+send_clear_email = true
+
+# Treat SEVR=INVALID (while connected) as an alarm (distinct subject line).
+alert_on_invalid = true
+
+# Send disconnect (and matching reconnect) notices.
+alert_on_disconnect = true
+
+# Seconds a PV may take to make its FIRST connection before the monitor sends a
+# "PV NEVER CONNECTED" alert. This catches a typo'd PV name or an IOC that is
+# down at startup -- without it, such a PV would be silently never watched.
+connect_grace_s = 60
+
+# Enable the never-connect alert above. (These two keys are optional: if you
+# omit them entirely, they default to 60 / true.)
+alert_on_never_connect = true
+
+[email]
+# ---- global email DEFAULTS ----
+# Delivery method: "sendmail" (local /usr/sbin/sendmail, postfix) or "smtplib"
+# (SMTP to smtp_host:smtp_port, default localhost:25).
+# smtp_method / smtp_host / smtp_port are GLOBAL-ONLY (not per-PV overridable).
+smtp_method = "sendmail"
+from_addr = "you@example.com"
+recipients = ["you@example.com"]
+subject_prefix = "[DEWAR ALARM]"
+# Only used when smtp_method = "smtplib":
+smtp_host = "localhost"
+smtp_port = 25
+
+# ---- the PVs to watch ----
+# Each PV is its own [[pv]] block. Alarm detection keys on the EPICS *severity*
+# (NO_ALARM/MINOR/MAJOR/INVALID), NOT the value string.
+
+# PV #1: inherits ALL global defaults (only `name` is set).
+[[pv]]
+name = "LN:C:DewarPressHighLive"
+
+# PV #2: same monitor, but overrides a few keys. Everything not listed here is
+# inherited from the global [alarm]/[email] defaults above.
+[[pv]]
+name = "LN:C:DewarPressHighLive2"
+min_severity = "MAJOR"                    # only MAJOR/INVALID alert for this PV
+recipients = ["oncall@example.com"]       # FULL REPLACE of the global recipients
+subject_prefix = "[DEWAR ALARM - UNIT 2]" # distinct subject line for this PV
+
+[heartbeat]
+# The monitor touches `file` every tick; heartbeat_check (run by cron */15)
+# emails if the file is older than stale_after_s (dead-man's-switch). This is a
+# single process-level check covering ALL watched PVs.
+enabled = true
+file = "logs/heartbeat"
+stale_after_s = 900

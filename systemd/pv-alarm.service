@@ -1,0 +1,16 @@
+[Unit]
+Description=Channel Access alarm monitor for one or more EPICS PVs (pv_alarm)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/codezoo/pv_alarm_monitor/run_monitor.sh
+Restart=always
+RestartSec=10
+# Send SIGTERM for graceful shutdown; the monitor handles it.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
